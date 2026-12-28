@@ -25,11 +25,12 @@ class Fight {
     const ia = live ? (input || this.think(a, b)) : none, ib = live ? (input2 || this.think(b, a)) : none;
     this.drive(a, b, ia); this.drive(b, a, ib); this.part();
     if (live && !this.o.demo) {
-      this.time--; const ko = this.f.findIndex(q => q.ko);
+      this.time--; if (this.o.ghost) return; // vieraan arvio ei päätä eriä, isäntä päättää
+      const ko = this.f.findIndex(q => q.ko);
       if (ko >= 0) this.endRound(this.f[0].ko && this.f[1].ko ? -1 : 1 - ko, 'K.O.!');
       else if (this.time <= 0) { const d = a.hp / a.stats.hp - b.hp / b.stats.hp; this.endRound(d === 0 ? -1 : d > 0 ? 0 : 1, 'AIKA LOPPUI'); }
     }
-    if (this.phase === 'end' && this.pt > 200) { if (Math.max(...this.wins) >= 2) { this.phase = 'over'; this.emit('over', this.wins[0] > this.wins[1]); } else this.newRound(); }
+    if (this.phase === 'end' && this.pt > 200 && !this.o.ghost) { if (Math.max(...this.wins) >= 2) { this.phase = 'over'; this.emit('over', this.wins[0] > this.wins[1]); } else this.newRound(); }
   }
   endRound(w, msg) { this.phase = 'end'; this.pt = 0; this.msg = msg; this.winner = w; if (w >= 0) this.wins[w]++; this.emit('bell'); }
   // Kehästä ei saa poistua
@@ -46,13 +47,13 @@ class Fight {
       if (op.st !== 'down') q.face = op.x >= q.x ? 1 : -1;
       const m = Math.hypot(inp.mx, inp.my);
       if (m > .2) { const s = q.stats.speed / Math.max(1, m); q.x += inp.mx * s; q.y += inp.my * s * .75; q.walk++; } else q.walk = 0;
-      if (q.buf && !q.cd[q.buf]) { q.st = 'move'; q.move = q.buf; q.buf = null; q.t = 0; q.hitDone = false; q.ext = 0; if (MOVES[q.move].cd) q.cd[q.move] = MOVES[q.move].cd; if (q.move === 'punch' || q.move === 'kick') this.emit('swing'); }
+      if (q.buf && !q.cd[q.buf]) { q.st = 'move'; q.move = q.buf; q.buf = null; q.t = 0; q.hitDone = false; q.ext = 0; if (MOVES[q.move].cd) q.cd[q.move] = MOVES[q.move].cd; if (q.move === 'punch' || q.move === 'kick') this.emit('swing', q.side); }
     } else if (q.st === 'move') this.attack(q, op);
     this.clamp(q);
   }
   attack(q, op) {
     const m = MOVES[q.move], t = q.t - m.s, on = t >= 0 && t < m.a;
-    if (t === 0 && (q.move === 'stretch' || q.move === 'tackle')) this.emit(q.move);
+    if (t === 0 && (q.move === 'stretch' || q.move === 'tackle')) this.emit(q.move, q.side);
     let reach = m.reach;
     if (q.move === 'stretch') { q.ext = t < 0 ? 0 : t < m.a ? (q.hitDone ? q.ext : m.reach * (t + 1) / m.a) : q.ext * (1 - (t - m.a) / m.r); reach = q.ext + 10; }
     if (q.move === 'tackle' && on && !q.hitDone) { q.x += q.face * 3.3; if (Math.abs(op.y - q.y) < 16) q.y += Math.sign(op.y - q.y) * .4; }
@@ -67,7 +68,7 @@ class Fight {
     op.hp = Math.max(this.o.demo ? 40 : 0, op.hp - m.dmg * q.stats.dmg); op.poise += m.dmg * 1.6; op.flash = 5; this.shake = 6; this.emit('hit');
     this.fxs.push({ k: 'pow', x: op.x - q.face * 6, y: op.y, z: 24, t: 0, n: 16 });
     op.move = null; op.ext = 0; op.t = 0;
-    if (op.hp <= 0) op.ko = true;
+    if (op.hp <= 0) { if (this.o.ghost) op.hp = 1; else op.ko = true; }
     if (op.ko || q.move === 'tackle' || op.poise > 46) { op.st = 'down'; op.dir = q.face; op.face = -q.face; op.poise = 0; op.vx = 0; this.emit('fly'); }
     else { op.st = 'hurt'; op.stun = m.stun; op.vx = q.face * m.kb; }
   }
@@ -80,17 +81,17 @@ class Fight {
     this.clamp(q);
   }
   // Moninpeli: tilanne pakataan taulukoiksi ja puretaan vieraan laitteella
-  pack(n) {
-    const r = v => Math.round(v * 10) / 10, ev = this.events.slice();
-    return { t: 's', n, ev, g: [this.time, this.phase, this.pt, this.msg, this.winner ?? -1, this.wins, this.shake], f: this.f.map(q => [r(q.x), r(q.y), q.face, r(q.hp), q.st, q.t, q.move, r(q.ext), q.cd.stretch, q.cd.tackle, q.walk, q.flash, +q.ko, q.safe]), x: this.fxs.map(p => [p.k, r(p.x), r(p.y), p.z, p.t, p.n]) };
+  pack() {
+    const r = v => Math.round(v * 100) / 100;
+    return { g: [this.time, this.phase, this.pt, this.msg, this.winner ?? -1, this.wins, this.shake], f: this.f.map(q => [r(q.x), r(q.y), q.face, r(q.hp), q.st, q.t, q.move, r(q.ext), q.cd.stretch, q.cd.tackle, q.walk, q.flash, +q.ko, q.safe, r(q.vx), q.stun || 0, r(q.poise), q.buf, q.bufT, +q.hitDone, q.dir || 0]), x: this.fxs.map(p => [p.k, r(p.x), r(p.y), p.z, p.t, p.n]) };
   }
   unpack(d) {
     const N = v => Number.isFinite(+v) ? +v : 0, one = (v, list) => list.includes(v) ? v : list[0];
     const [time, phase, pt, msg, winner, wins, shake] = d.g;
     Object.assign(this, { time: N(time), phase: one(phase, ['play', 'intro', 'end', 'over']), pt: N(pt), msg: String(msg).slice(0, 14), winner: N(winner), wins: [N(wins[0]), N(wins[1])], shake: N(shake) });
     this.f.forEach((q, i) => {
-      const [x, y, face, hp, st, t, move, ext, c1, c2, walk, flash, ko, safe] = d.f[i], m = Object.hasOwn(MOVES, move) ? move : null;
-      Object.assign(q, { x: N(x), y: N(y), face: N(face) < 0 ? -1 : 1, hp: N(hp), st: one(st, ['idle', 'move', 'hurt', 'down']), t: N(t), move: m, ext: Math.min(200, Math.max(0, N(ext))), cd: { stretch: N(c1), tackle: N(c2) }, walk: N(walk), flash: N(flash), ko: !!ko, safe: N(safe) });
+      const [x, y, face, hp, st, t, move, ext, c1, c2, walk, flash, ko, safe, vx, stun, poise, buf, bufT, done, dir] = d.f[i], m = Object.hasOwn(MOVES, move) ? move : null;
+      Object.assign(q, { x: N(x), y: N(y), face: N(face) < 0 ? -1 : 1, hp: N(hp), st: one(st, ['idle', 'move', 'hurt', 'down']), t: N(t), move: m, ext: Math.min(200, Math.max(0, N(ext))), cd: { stretch: N(c1), tackle: N(c2) }, walk: N(walk), flash: N(flash), ko: !!ko, safe: N(safe), vx: N(vx), stun: N(stun), poise: N(poise), buf: Object.hasOwn(MOVES, buf) ? buf : null, bufT: N(bufT), hitDone: !!done, dir: Math.sign(N(dir)) });
       if (q.st === 'move' && !m) q.st = 'idle';
     });
     this.fxs = d.x.slice(0, 20).map(([k, x, y, z, t, n]) => ({ k, x: N(x), y: N(y), z: N(z), t: N(t), n: N(n) }));

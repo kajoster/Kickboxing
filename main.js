@@ -107,11 +107,13 @@ function drawLogo(fr) {
 }
 
 // --- Piirto ---
-let pvp = false, me = 0, partner = null, inbox = [0, 0], inAct = null, sent = '', seq = 0, got = -1, pendingEv = [], outEv = [];
+let pvp = false, me = 0, partner = null, gameNo = 0;
+// isäntä: vieraan napit jonossa, viimeksi käytetty numero, tapahtumaloki; vieras: omat vielä vahvistamattomat napit ja uusin tilanne
+let queue = [], lastIn = 0, ack = 0, inbox = [0, 0], tickNo = 0, evNo = 0, evLog = [], hist = [], seq = 0, snap = null, got = 0, lastEv = 0, far = [0, 0];
 let fight = new Fight(save.look, BOTS[1].look, { demo: true, level: 6, statsA: botStats(6) }), level = 1, frame = 0, paused = false;
 const sx = x => geo.cx + x, sy = y => geo.cy + y * (geo.ry - 6) / RY;
 function drawOne(q, op) {
-  let x = sx(q.x), y = sy(q.y), pose = 'idle', z = 0; const o = { flip: q.face < 0, white: q.flash > 2 };
+  let x = sx(q.x + (q.ox || 0)), y = sy(q.y + (q.oy || 0)), pose = 'idle', z = 0; const o = { flip: q.face < 0, white: q.flash > 2 };
   const m = q.move && MOVES[q.move], t = q.t;
   if (q.st === 'idle') { if (q.walk) o.stride = [0, 4, 0, -4][(q.walk >> 2) % 4]; else o.bob = (frame + (q.side > 0 ? 14 : 0) >> 4) % 2; }
   if (q.st === 'hurt') pose = 'hurt';
@@ -126,7 +128,7 @@ function drawOne(q, op) {
   }
   if (q.safe && q.safe % 6 < 3) return;
   if (['end', 'over'].includes(fight.phase) && fight.winner >= 0 && fight.f[fight.winner] === q && q.st === 'idle') { pose = 'win'; o.stride = 0; o.bob = 0; z = Math.abs(Math.sin(fight.pt / 9)) * 9; }
-  const shw = z > 20 ? 8 : 13, gy = Math.round(sy(q.y)); ctx.fillStyle = '#7080a0'; ctx.fillRect(Math.round(x) - shw, gy - 2, shw * 2, 4); ctx.fillRect(Math.round(x) - shw + 3, gy - 3, shw * 2 - 6, 6);
+  const shw = z > 20 ? 8 : 13, gy = Math.round(sy(q.y + (q.oy || 0))); ctx.fillStyle = '#7080a0'; ctx.fillRect(Math.round(x) - shw, gy - 2, shw * 2, 4); ctx.fillRect(Math.round(x) - shw + 3, gy - 3, shw * 2 - 6, 6);
   drawFighter(ctx, x, y - z, q.look, pose, o);
   if (o.noArm) { // venyvä käsi
     const s = q.face, sk = ware('skin', q.look.skin), g = ware('glove', q.look.glove), ay = Math.round(y - 22), x0 = Math.round(x + s * 6), len = Math.round(q.ext), R = (a, w, yy, h, c) => { ctx.fillStyle = c; ctx.fillRect(s > 0 ? x0 + a : x0 - a - w, ay + yy, w, h); };
@@ -140,14 +142,15 @@ function drawFx(p) {
   else { ctx.fillStyle = '#8090b0'; for (const i of [-1, 1]) { ctx.fillRect(x + i * (8 + p.t) | 0, y - p.t / 2 | 0, 4, 4); ctx.fillRect(x + i * (4 + p.t / 2) | 0, y - p.t | 0, 2, 2); } }
 }
 function ownMark(q) { // nuoli oman ukkelin yläpuolella
-  if (q.st === 'down') return; const x = sx(q.x) | 0, y = sy(q.y) - 58 + (frame >> 4) % 2 | 0;
+  if (q.st === 'down') return; const x = sx(q.x + (q.ox || 0)) | 0, y = sy(q.y + (q.oy || 0)) - 58 + (frame >> 4) % 2 | 0;
   for (const [c, e] of [[INK, 1], ['#f8d848', 0]]) { ctx.fillStyle = c; for (let i = 0; i < 5; i++) ctx.fillRect(x - 4 + i - e, y + i - e, 9 - i * 2 + e * 2, 1 + e * 2); }
 }
 function hud() {
   const [a, b] = fight.f, m = 6, bw = Math.min(110, W / 2 - 26);
   const bar = (q, x, right) => { ctx.fillStyle = INK; ctx.fillRect(x - 2, 6, bw + 4, 12); ctx.fillStyle = '#fcfcfc'; ctx.fillRect(x - 1, 7, bw + 2, 10); ctx.fillStyle = '#780010'; ctx.fillRect(x, 8, bw, 8); const w = Math.ceil(bw * q.hp / q.stats.hp); ctx.fillStyle = q.hp / q.stats.hp > .3 ? '#38d838' : '#f8b800'; ctx.fillRect(right ? x : x + bw - w, 8, w, 8); ctx.fillStyle = '#fff8'; ctx.fillRect(right ? x : x + bw - w, 9, w, 2); };
   bar(a, m + 2); bar(b, W - m - 2 - bw, true);
-  const [n0, n1] = fight.wins; const na = pvp ? (me ? 'KAVERI' : 'OMA') : 'PELAAJA', nb = pvp ? (me ? 'OMA' : 'KAVERI') : level + ' ' + BOTS[level - 1].name;
+  const [n0, n1] = fight.wins; if (pvp && Net.info.ms) text(ctx, Math.round(Net.info.ms) + 'MS' + (Net.info.relay ? ' KIERTO' : ''), m + 2, 34, Net.info.ms < 60 ? '#88f888' : Net.info.ms < 130 ? '#f8d848' : '#fc7888');
+  const na = pvp ? (me ? 'KAVERI' : 'OMA') : 'PELAAJA', nb = pvp ? (me ? 'OMA' : 'KAVERI') : level + ' ' + BOTS[level - 1].name;
   text(ctx, na, m + 2, 22, pvp && !me ? '#f8d848' : '#fcfcfc'); text(ctx, nb, W - m - 2, 22, pvp && me ? '#f8d848' : '#fcfcfc', 1, 1);
   for (let i = 0; i < 2; i++) for (const [n, x] of [[n0, m + bw - 6 - i * 10], [n1, W - m - bw - 2 + i * 10]]) { if (x > W - m - bw - 3 && bw < 104 && nb.length > 8) continue; ctx.fillStyle = INK; ctx.fillRect(x - 1, 21, 9, 9); ctx.fillStyle = n > i ? '#f8b800' : '#5868a0'; ctx.fillRect(x, 22, 7, 7); }
   text(ctx, String(Math.max(0, Math.ceil(fight.time / 60))).padStart(2, '0'), geo.cx, 8, '#fcfcfc', 1, .5);
@@ -239,7 +242,7 @@ $('#pause').onclick = () => pause();
 document.querySelectorAll('.back').forEach(b => b.onclick = () => { Sound.fx.click(); go('title'); });
 addEventListener('pointerdown', () => { Sound.wake(); Sound.music(screen === 'fight' ? 'fight' : 'menu'); }, true);
 
-function modal(title, msg, acts, win) { const m = $('#modal'); m.querySelector('.box').classList.toggle('win', !!win); m.querySelector('h2').textContent = title; m.querySelector('p').textContent = msg; m.querySelector('.acts').replaceChildren(...acts.map(([t, f]) => { const b = el('button', '', t); b.onclick = () => { Sound.fx.click(); f(); }; return b; })); m.classList.add('open'); m.querySelector('.acts button').focus({ preventScroll: true }); }
+function modal(title, msg, acts, win) { const m = $('#modal'); $('#bigqr').hidden = true; m.querySelector('.box').classList.toggle('win', !!win); m.querySelector('h2').textContent = title; m.querySelector('p').textContent = msg; m.querySelector('.acts').replaceChildren(...acts.map(([t, f]) => { const b = el('button', '', t); b.onclick = () => { Sound.fx.click(); f(); }; return b; })); m.classList.add('open'); m.querySelector('.acts button').focus({ preventScroll: true }); }
 function closeModal() { $('#modal').classList.remove('open'); }
 function pause(remote) { if (screen !== 'fight' || paused || fight.phase === 'over') return; paused = true; if (pvp && remote !== true) Net.send({ t: 'pause', on: true }); Sound.music(null); modal('Tauko', pvp && remote === true ? 'Kaveri laittoi pelin tauolle.' : 'Peli odottaa.', [['Jatka', () => resume()], ['Lopeta ottelu', () => go(pvp ? 'title' : 'levels')]]); }
 function resume(remote) { if (!paused) return; paused = false; if (pvp && remote !== true) Net.send({ t: 'pause', on: false }); closeModal(); Sound.music('fight'); }
@@ -248,7 +251,7 @@ function finish(won) {
   Sound.music(null);
   if (pvp) {
     if (won) { save.earned += PVP_PAY; store(); refresh(); Sound.fx.win(); setTimeout(Sound.fx.coin, 700); } else Sound.fx.lose();
-    return modal(won ? 'Voitit!' : 'Kaveri voitti', won ? `Sait ${PVP_PAY} kolikkoa.` : 'Ota revanssi!', [['Uusi ottelu', () => { if (Net.role === 'host') { Net.send({ t: 'again' }); startPvp(); } else { Net.send({ t: 'again' }); $('#modal p').textContent = 'Odotetaan kaveria.'; } }], ['Lopeta', () => go('title')]], won);
+    return modal(won ? 'Voitit!' : 'Kaveri voitti', won ? `Sait ${PVP_PAY} kolikkoa.` : 'Ota revanssi!', [['Uusi ottelu', () => { if (Net.role === 'host') rematch(); else { Net.send({ t: 'again' }); $('#modal p').textContent = 'Odotetaan kaveria.'; } }], ['Lopeta', () => go('title')]], won);
   }
   if (won) {
     const pay = reward(level); save.earned += pay; save.beaten[level] = true; store(); refresh(); Sound.fx.win(); setTimeout(Sound.fx.coin, 700);
@@ -259,7 +262,9 @@ function finish(won) {
 
 // --- Moninpeli ---
 const canNet = !window.claude && !!window.Peer, PVP_PAY = 20;
-$('#duo').hidden = !canNet;
+$('#duo').hidden = $('#site').hidden = !canNet;
+function drawQr(c, url) { const q = qrcode(0, 'M'); q.addData(url); q.make(); const n = q.getModuleCount(), k = 8, g = c.getContext('2d'); c.width = c.height = (n + 8) * k; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.width); g.fillStyle = '#000'; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + 4) * k, (y + 4) * k, k, k); }
+if (canNet) { drawQr($('#site canvas'), SITE); $('#site').onclick = () => { Sound.fx.click(); modal('Peli kaverille', 'Kuvaa koodi puhelimen kameralla, niin peli aukeaa.', [['Sulje', closeModal]], true); drawQr($('#bigqr'), SITE); $('#bigqr').hidden = false; }; }
 const cleanLook = o => Object.fromEntries(Object.keys(WARES).map(c => [c, ware(c, o?.[c]).id]));
 const say = (t, bad) => { const s = $('#netmsg'); s.textContent = t; s.classList.toggle('bad', !!bad); };
 function lobby(msg) {
@@ -271,27 +276,53 @@ const handlers = {
   left: t => { if (screen === 'fight' && pvp) { pvp = false; me = 0; paused = true; modal('Peli loppui', t, [['Moninpeli', () => go('lobby')], ['Alkuun', () => go('title')]]); } else if (screen === 'lobby') lobby(t); },
   ready: c => {
     $('#choose').hidden = true; $('#room').hidden = false; $('#roomcode').textContent = c; const url = Net.link(c); $('#invite').hidden = !url; say('Odotetaan kaveria. Pidä peli auki.');
-    if (url) { const q = qrcode(0, 'M'); q.addData(url); q.make(); const n = q.getModuleCount(), cq = $('#qr'), g = cq.getContext('2d'), k = 6; cq.width = cq.height = (n + 6) * k; g.fillStyle = '#fff'; g.fillRect(0, 0, cq.width, cq.width); g.fillStyle = '#000'; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + 3) * k, (y + 3) * k, k, k); $('#sharelink').dataset.url = url; }
+    if (url) { drawQr($('#qr'), url); $('#sharelink').dataset.url = url; }
   },
   data: d => {
-    if (d.t === 'hello') { seq = 0; got = -1; /* uuden yhteyden viestinumerot alkavat alusta */ partner = cleanLook(d.look); if (screen === 'lobby') startPvp(); }
+    if (d.t === 'hello') { lastIn = ack = tickNo = evNo = seq = got = lastEv = gameNo = 0; evLog = []; /* uuden yhteyden numerot alkavat alusta */ partner = cleanLook(d.look); if (screen === 'lobby') startPvp(); }
     else if (!pvp) return;
-    else if (d.t === 'i' && me === 0) { if (d.n > got) { got = d.n; inbox = [Math.sign(d.m?.[0]) || 0, Math.sign(d.m?.[1]) || 0]; } if (Object.hasOwn(MOVES, d.a)) inAct = d.a; }
-    else if (d.t === 's' && me === 1) { if (Array.isArray(d.ev)) pendingEv.push(...d.ev); if (d.n > got && fight) { got = d.n; try { fight.unpack(d); } catch {} } }
+    else if (d.t === 'i' && me === 0) { for (const r of Array.isArray(d.h) ? d.h.slice(-12) : []) if (Array.isArray(r) && r[0] > lastIn) { lastIn = r[0]; queue.push({ n: r[0], mx: Math.sign(r[1]) || 0, my: Math.sign(r[2]) || 0, act: Object.hasOwn(MOVES, r[3]) ? r[3] : null }); } }
+    else if (d.t === 's' && me === 1) { if (d.o === gameNo && d.n > got) { got = d.n; snap = d; } }
     else if (d.t === 'pause') d.on ? pause(true) : resume(true);
-    else if (d.t === 'again') { if (me === 1) startPvp(); else if (fight.phase === 'over') { Net.send({ t: 'again' }); startPvp(); } }
+    else if (d.t === 'again') { if (me === 1) { if (d.o > gameNo) startPvp(); } else if (fight.phase === 'over') rematch(); }
   },
 };
-function takeAct() { const a = inAct; inAct = null; return a; }
-function guestTick() { // vieras: napit isännälle, isännän tilanne ruudulle
-  const i = input(), m = i.mx + ',' + i.my; if (i.act || m !== sent || frame % 6 === 0) { sent = m; Net.send({ t: 'i', n: ++seq, m: [i.mx, i.my], a: i.act }); }
-  fight.events.push(...pendingEv.splice(0).filter(e => Array.isArray(e) && (e[0] === 'over' || Object.hasOwn(Sound.fx, e[0]))));
+function rematch() { startPvp(); Net.send({ t: 'again', o: gameNo }); }
+function remoteInput() { // yksi vieraan nappitilanne askelta kohti; ruuhkan jälkeen kiritään
+  let act = null, q; while (queue.length > 2) { q = queue.shift(); act = q.act || act; }
+  if (q = queue.shift() || q) { ack = q.n; inbox = [q.mx, q.my]; act = q.act || act; }
+  return { mx: inbox[0], my: inbox[1], act };
+}
+function hostSend(mine) {
+  for (const e of fight.events) evLog.push([++evNo, ...e]); evLog = evLog.slice(-8);
+  Net.fast({ t: 's', o: gameNo, n: ++tickNo, k: ack, m: [mine.mx, mine.my], ev: evLog, ...fight.pack() });
+}
+// Vieras laskee ottelua itsekin eteenpäin, joten omat liikkeet näkyvät heti. Kun isännän tilanne saapuu,
+// siitä jatketaan toistamalla napit, joita isäntä ei ollut vielä nähnyt. Pieni ero liu'utetaan pois.
+function guestTick() {
+  const i = { n: ++seq, ...input() }; hist.push(i); if (hist.length > 40) hist.shift();
+  Net.fast({ t: 'i', h: hist.slice(-10).map(q => [q.n, q.mx, q.my, q.act]) });
+  const other = () => ({ mx: far[0], my: far[1], act: null });
+  fight.step(other(), i);
+  const own = fight.events.splice(0).filter(e => e[1] === 1 && ['swing', 'stretch', 'tackle'].includes(e[0]));
+  if (snap) {
+    const d = snap, old = fight.f.map(q => [q.x + (q.ox || 0), q.y + (q.oy || 0)]); snap = null;
+    try {
+      fight.unpack(d); far = [Math.sign(d.m?.[0]) || 0, Math.sign(d.m?.[1]) || 0]; hist = hist.filter(q => q.n > d.k);
+      for (const q of hist) fight.step(other(), q);
+      fight.f.forEach((q, k) => { q.ox = old[k][0] - q.x; q.oy = old[k][1] - q.y; if (Math.hypot(q.ox, q.oy) > 45) q.ox = q.oy = 0; });
+      fight.events = [];
+      for (const [n, e, v] of d.ev) if (n > lastEv) { lastEv = n; if ((e === 'over' || Object.hasOwn(Sound.fx, e)) && !(v === 1 && ['swing', 'stretch', 'tackle'].includes(e))) fight.events.push([e, v]); }
+    } catch {}
+  }
+  for (const q of fight.f) if (q.ox || q.oy) { q.ox *= .8; q.oy *= .8; if (Math.abs(q.ox) + Math.abs(q.oy) < .3) q.ox = q.oy = 0; }
+  fight.events.push(...own);
 }
 function startPvp() {
-  const mine = { ...save.look }; pvp = true; me = Net.role === 'host' ? 0 : 1; inbox = [0, 0]; inAct = null; sent = ''; pendingEv = []; outEv = []; keysUp();
+  const mine = { ...save.look }; pvp = true; me = Net.role === 'host' ? 0 : 1; inbox = [0, 0]; queue = []; hist = []; snap = null; far = [0, 0]; gameNo++; keysUp();
   const a = me ? partner : mine; let b = me ? mine : partner;
   if (['shirt', 'pants', 'hat'].every(k => a[k] === b[k])) b = { ...b, shirt: a.shirt === 'blue' ? 'red' : 'blue', glove: 'green' }; // samannäköiset erottuvat
-  fight = new Fight(a, b, { pvp: true }); go('fight');
+  fight = new Fight(a, b, { pvp: true, ghost: !!me }); go('fight');
 }
 function joinRoom() { const c = Net.clean($('#code').value); $('#code').value = c; if (c.length < 4) return say('Kirjoita koodin neljä kirjainta.', true); say('Yhdistetään...'); Net.join(c, handlers); }
 $('#host').onclick = () => { Sound.fx.click(); say('Tehdään peliä...'); Net.host(handlers); };
@@ -307,8 +338,7 @@ function tick(n = 1) {
   while (n--) {
     frame++;
     if (pvp && me === 1) guestTick();
-    else fight.step(screen === 'fight' ? input() : null, pvp ? { mx: inbox[0], my: inbox[1], act: takeAct() } : null);
-    if (pvp && me === 0) { outEv.push(...fight.events); if (Net.clear() || outEv.some(e => e[0] === 'over')) { Net.send({ ...fight.pack(++seq), ev: outEv }); outEv = []; } }
+    else { const mine = screen === 'fight' ? input() : null; fight.step(mine, pvp ? remoteInput() : null); if (pvp) hostSend(mine); }
     for (const [e, d] of fight.events.splice(0)) { if (e === 'over') finish(me ? !d : d); else if (screen === 'fight') Sound.fx[e]?.(d); } }
 }
 function loop(now) {
