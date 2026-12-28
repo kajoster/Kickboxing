@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<title>Kick Boxing Pixel</title>
+<meta name="claude:search" content="Kick Boxing Pixel is an 8-bit, NES-style kickboxing fighting game played in the browser by touch or keyboard. The player fights bots on ten difficulty levels in an oval ring with punch, kick, stretch punch and tackle, wins in-game coins and spends them on hair, hats, shirts and gloves for a pixel fighter. White, blue, green and red retro arcade look, text in Finnish.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=block">
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-title" content="Kick Boxing">
+</head>
+<body data-screen="title">
+<div id="stage">
+  <canvas id="cv" aria-label="Kick Boxing Pixel, nyrkkeilykehä"></canvas>
+  <h1 class="sr">Kick Boxing Pixel</h1>
+  <button id="play" class="on-title">PLAY</button>
+  <button id="duo" class="on-title">MONINPELI</button>
+  <button id="custom" class="on-title"><canvas id="mini" width="40" height="44"></canvas><span>CUSTOMISE</span></button>
+  <div id="corner">
+    <span class="purse bank"></span>
+    <button id="mute" aria-label="Äänet päälle tai pois"></button>
+    <button id="pause" aria-label="Tauko">II</button>
+    <claude-share></claude-share>
+  </div>
+</div>
+
+<div id="controls" aria-label="Ohjaimet">
+  <div id="pad" aria-label="Liiku"><i class="u"></i><i class="l"></i><i class="r"></i><i class="d"></i><b></b></div>
+  <div id="moves">
+    <button data-m="punch">PUNCH<small>Z</small></button>
+    <button data-m="kick">KICK<small>X</small></button>
+    <button data-m="stretch">STRETCH PUNCH<small>C</small></button>
+    <button data-m="tackle">TACKLE<small>V</small></button>
+  </div>
+  <p id="keys">Liiku nuolilla tai WASD</p>
+</div>
+
+<section id="levels" class="screen">
+  <header><button class="back">Takaisin</button><h2>Valitse taso</h2><span class="purse bank"></span></header>
+  <div id="levelgrid"></div>
+  <p>Taso 1 on helpoin ja taso 10 ihan vaikein. Voitosta saa kolikoita.</p>
+</section>
+
+<section id="lobby" class="screen">
+  <header><button class="back">Takaisin</button><h2>Moninpeli</h2></header>
+  <p id="netmsg" role="status"></p>
+  <div id="choose">
+    <div><h3>Tee peli</h3><p>Saat koodin, jolla kaveri pääsee mukaan.</p><button id="host">Tee peli</button></div>
+    <div><h3>Liity peliin</h3><label for="code">Kaverin koodi</label><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button id="join">Liity</button></div>
+  </div>
+  <div id="room" hidden>
+    <div><h3>Pelin koodi</h3><strong id="roomcode"></strong></div>
+    <div id="invite"><canvas id="qr" aria-label="QR-koodi peliin liittymiseen"></canvas><p>Kaveri voi kuvata tämän puhelimen kameralla.</p><button id="sharelink">Lähetä linkki</button></div>
+  </div>
+</section>
+
+<section id="shop" class="screen">
+  <header><button class="back">Takaisin</button><h2>Customise</h2><span class="purse bank"></span></header>
+  <div class="shopbody">
+    <div class="preview"><canvas id="big" width="72" height="72"></canvas><button id="buy"></button></div>
+    <div class="wares"><nav id="tabs"></nav><div id="items"></div></div>
+  </div>
+</section>
+
+<div id="modal" role="dialog" aria-modal="true"><div class="box"><h2></h2><p></p><div class="acts"></div></div></div>
+
+<script src="sprites.js"></script>
+<script src="sound.js"></script>
+<script src="fight.js"></script>
+<script src="lib/peerjs.min.js"></script>
+<script src="lib/qrcode.js"></script>
+<script src="net.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
