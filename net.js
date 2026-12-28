@@ -36,9 +36,9 @@ const Net = (() => {
   function join(c, handlers) {
     if (!start('guest', handlers)) return; const p = peer = new Peer(PRE + 'g-' + code(12), opts());
     wait = setTimeout(() => peer === p && fail('Kaverin peliin ei saatu yhteyttä. Kokeilkaa samassa wifissä.'), 25000);
-    p.on('open', () => { if (peer === p && !conn) use(p.connect(PRE + c, { serialization: 'json', reliable: false })); });
+    p.on('open', () => { if (peer === p && !conn) use(p.connect(PRE + c, { serialization: 'json', reliable: true })); });
     p.on('error', e => { if (peer !== p || conn?.open) return; fail(MSG[e.type] || 'Yhteys ei onnistunut. Yritä uudestaan.'); });
   }
   const base = () => /^https?:$/.test(location.protocol) ? location.origin + location.pathname : SITE;
-  return { host, join, send, close, get role() { return role; }, get live() { return !!conn?.open; }, link: c => base() ? base() + '#peli-' + c : '', clean: s => String(s).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) };
+  return { host, join, send, close, clear: () => !(conn?.dataChannel?.bufferedAmount > 4000), get role() { return role; }, get live() { return !!conn?.open; }, link: c => base() ? base() + '#peli-' + c : '', clean: s => String(s).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) };
 })();

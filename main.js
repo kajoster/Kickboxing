@@ -107,7 +107,7 @@ function drawLogo(fr) {
 }
 
 // --- Piirto ---
-let pvp = false, me = 0, partner = null, inbox = [0, 0], inAct = null, sent = '', seq = 0, got = -1, pendingEv = [];
+let pvp = false, me = 0, partner = null, inbox = [0, 0], inAct = null, sent = '', seq = 0, got = -1, pendingEv = [], outEv = [];
 let fight = new Fight(save.look, BOTS[1].look, { demo: true, level: 6, statsA: botStats(6) }), level = 1, frame = 0, paused = false;
 const sx = x => geo.cx + x, sy = y => geo.cy + y * (geo.ry - 6) / RY;
 function drawOne(q, op) {
@@ -182,10 +182,14 @@ for (const b of document.querySelectorAll('#moves button')) {
 }
 const P = $('#pad'); let pid = null;
 function padAt(e) { const r = P.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; pad.x = Math.abs(x) > .22 ? Math.sign(x) : 0; pad.y = Math.abs(y) > .22 ? Math.sign(y) : 0; if (Math.abs(x) > 2.4 * Math.abs(y)) pad.y = 0; if (Math.abs(y) > 2.4 * Math.abs(x)) pad.x = 0; showPad(); }
+function keysUp() { for (const k in keys) keys[k] = false; pid = null; pad.x = pad.y = 0; showPad(); }
 function showPad() { for (const [c, on] of [['u', pad.y < 0], ['d', pad.y > 0], ['l', pad.x < 0], ['r', pad.x > 0]]) P.querySelector('.' + c).classList.toggle('on', on); }
 P.addEventListener('pointerdown', e => { e.preventDefault(); Sound.wake(); pid = e.pointerId; try { P.setPointerCapture(pid); } catch {} padAt(e); });
 P.addEventListener('pointermove', e => { if (e.pointerId === pid) padAt(e); });
 for (const t of ['pointerup', 'pointercancel']) P.addEventListener(t, e => { if (e.pointerId === pid) { pid = null; pad.x = pad.y = 0; showPad(); } });
+// estää selaimen omat eleet (zoomaus, tekstin valinta), jotka katkaisisivat ohjauksen
+for (const e of [$('#controls'), cv]) e.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => { if (screen === 'fight') e.preventDefault(); }, { passive: false });
 $('#controls').addEventListener('contextmenu', e => e.preventDefault());
 const input = () => { const k = n => keys[n] ? 1 : 0, r = { mx: pad.x || (k('arrowright') || k('d')) - (k('arrowleft') || k('a')), my: pad.y || (k('arrowdown') || k('s')) - (k('arrowup') || k('w')), act }; act = null; return r; };
 
@@ -270,7 +274,7 @@ const handlers = {
     if (url) { const q = qrcode(0, 'M'); q.addData(url); q.make(); const n = q.getModuleCount(), cq = $('#qr'), g = cq.getContext('2d'), k = 6; cq.width = cq.height = (n + 6) * k; g.fillStyle = '#fff'; g.fillRect(0, 0, cq.width, cq.width); g.fillStyle = '#000'; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + 3) * k, (y + 3) * k, k, k); $('#sharelink').dataset.url = url; }
   },
   data: d => {
-    if (d.t === 'hello') { partner = cleanLook(d.look); if (screen === 'lobby') startPvp(); }
+    if (d.t === 'hello') { seq = 0; got = -1; /* uuden yhteyden viestinumerot alkavat alusta */ partner = cleanLook(d.look); if (screen === 'lobby') startPvp(); }
     else if (!pvp) return;
     else if (d.t === 'i' && me === 0) { if (d.n > got) { got = d.n; inbox = [Math.sign(d.m?.[0]) || 0, Math.sign(d.m?.[1]) || 0]; } if (Object.hasOwn(MOVES, d.a)) inAct = d.a; }
     else if (d.t === 's' && me === 1) { if (Array.isArray(d.ev)) pendingEv.push(...d.ev); if (d.n > got && fight) { got = d.n; try { fight.unpack(d); } catch {} } }
@@ -284,7 +288,7 @@ function guestTick() { // vieras: napit isännälle, isännän tilanne ruudulle
   fight.events.push(...pendingEv.splice(0).filter(e => Array.isArray(e) && (e[0] === 'over' || Object.hasOwn(Sound.fx, e[0]))));
 }
 function startPvp() {
-  const mine = { ...save.look }; pvp = true; me = Net.role === 'host' ? 0 : 1; inbox = [0, 0]; inAct = null; sent = ''; pendingEv = [];
+  const mine = { ...save.look }; pvp = true; me = Net.role === 'host' ? 0 : 1; inbox = [0, 0]; inAct = null; sent = ''; pendingEv = []; outEv = []; keysUp();
   const a = me ? partner : mine; let b = me ? mine : partner;
   if (['shirt', 'pants', 'hat'].every(k => a[k] === b[k])) b = { ...b, shirt: a.shirt === 'blue' ? 'red' : 'blue', glove: 'green' }; // samannäköiset erottuvat
   fight = new Fight(a, b, { pvp: true }); go('fight');
@@ -304,7 +308,7 @@ function tick(n = 1) {
     frame++;
     if (pvp && me === 1) guestTick();
     else fight.step(screen === 'fight' ? input() : null, pvp ? { mx: inbox[0], my: inbox[1], act: takeAct() } : null);
-    if (pvp && me === 0) Net.send(fight.pack(++seq));
+    if (pvp && me === 0) { outEv.push(...fight.events); if (Net.clear() || outEv.some(e => e[0] === 'over')) { Net.send({ ...fight.pack(++seq), ev: outEv }); outEv = []; } }
     for (const [e, d] of fight.events.splice(0)) { if (e === 'over') finish(me ? !d : d); else if (screen === 'fight') Sound.fx[e]?.(d); } }
 }
 function loop(now) {
