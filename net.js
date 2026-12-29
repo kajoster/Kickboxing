@@ -1,7 +1,7 @@
 // Kahden pelaajan yhteys. Huoneen koodi välitetään PeerJS:n ilmaisen palvelimen kautta, sen jälkeen
 // laitteet juttelevat WebRTC:llä yleensä suoraan keskenään. Isäntä laskee ottelun ja vieras lähettää napit.
 // Tilanne ja napit kulkevat nopeassa kanavassa, jossa kadonnutta pakettia ei jäädä odottamaan.
-const SITE = 'https://kajoster.github.io/Kickboxing/'; // pelin julkinen osoite: sovellus tekee tästä kutsulinkin
+const SITE = /^https?:$/.test(location.protocol) ? location.origin + location.pathname : 'https://kajoster.github.io/Kickboxing/'; // pelin osoite QR-koodiin ja kutsulinkkiin
 const Net = (() => {
   const PRE = 'kick-boxing-pixel-', ABC = 'ABCDEFGHJKLMNPRSTUVXYZ', V = 2;
   const code = n => Array.from(crypto.getRandomValues(new Uint32Array(n)), v => ABC[v % ABC.length]).join('');
@@ -51,6 +51,6 @@ const Net = (() => {
     p.on('open', () => { if (peer === p && !conn) use(p.connect(PRE + c, { serialization: 'json', reliable: true })); });
     p.on('error', e => { if (peer !== p || conn?.open) return; fail(MSG[e.type] || 'Yhteys ei onnistunut. Yritä uudestaan.'); });
   }
-  const base = () => /^https?:$/.test(location.protocol) ? location.origin + location.pathname : SITE;
+  const base = () => SITE;
   return { host, join, send, close, fast, get info() { return info; }, get role() { return role; }, get live() { return !!conn?.open; }, link: c => base() ? base() + '#peli-' + c : '', clean: s => String(s).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) };
 })();
