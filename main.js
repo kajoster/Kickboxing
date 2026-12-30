@@ -204,7 +204,7 @@ function go(s) {
   if (s === 'levels') levelList(); if (s === 'lobby') lobby(); if (s === 'shop') { trying = null; shop(); }
   layout(); refresh();
 }
-function startFight(l, wins) { level = l; fight = new Fight({ ...save.look }, BOTS[l - 1].look, { level: l, wins }); go('fight'); }
+function startFight(l, wins) { if (!wins) window.tilasto?.(`bottia vastaan, taso ${l}`); level = l; fight = new Fight({ ...save.look }, BOTS[l - 1].look, { level: l, wins }); go('fight'); }
 const COIN = '<svg class="coin" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-label="kolikkoa"><path fill="#080818" d="M2 0h4v1h1v1h1v4H7v1H6v1H2V7H1V6H0V2h1V1h1z"/><path fill="#f8b800" d="M2 1h4v1h1v4H6v1H2V6H1V2h1z"/><path fill="#fcf0a0" d="M2 2h1v3H2z"/><path fill="#a86000" d="M4 2h1v4H4z"/></svg>';
 function refresh() {
   document.querySelectorAll('.bank').forEach(p => { p.innerHTML = COIN; p.append(money()); });
@@ -254,6 +254,7 @@ function finish(won) {
     return modal(won ? 'Voitit!' : 'Kaveri voitti', won ? `Sait ${PVP_PAY} kolikkoa.` : 'Ota revanssi!', [['Uusi ottelu', () => { if (Net.role === 'host') rematch(); else { Net.send({ t: 'again' }); $('#modal p').textContent = 'Odotetaan kaveria.'; } }], ['Lopeta', () => go('title')]], won);
   }
   if (won) {
+    window.tilasto?.(`voitto, taso ${level}`);
     const pay = reward(level); save.earned += pay; save.beaten[level] = true; store(); refresh(); Sound.fx.win(); setTimeout(Sound.fx.coin, 700);
     const next = level < 10 ? [['Taso ' + (level + 1), () => startFight(level + 1)]] : [];
     modal(level === 10 ? 'Olet mestari!' : 'Voitit!', `Sait ${pay} kolikkoa. Sinulla on nyt ${money()}.`, [...next, ['Uusi ottelu', () => startFight(level)], ['Customise', () => go('shop')], ['Valitse taso', () => go('levels')]], true);
@@ -319,6 +320,7 @@ function guestTick() {
   fight.events.push(...own);
 }
 function startPvp() {
+  window.tilasto?.('kaverin kanssa');
   const mine = { ...save.look }; pvp = true; me = Net.role === 'host' ? 0 : 1; inbox = [0, 0]; queue = []; hist = []; snap = null; far = [0, 0]; gameNo++; keysUp();
   const a = me ? partner : mine; let b = me ? mine : partner;
   if (['shirt', 'pants', 'hat'].every(k => a[k] === b[k])) b = { ...b, shirt: a.shirt === 'blue' ? 'red' : 'blue', glove: 'green' }; // samannäköiset erottuvat
